@@ -17,6 +17,8 @@ const elements = {
   createButton: document.querySelector("#create-button"),
   toast: document.querySelector("#toast"),
   groupsSetting: document.querySelector("#groups-setting"),
+  leagueFinalSetting: document.querySelector("#league-final-setting"),
+  leagueFinalToggle: document.querySelector("#league-final-toggle"),
   groupPreview: document.querySelector("#group-preview"),
   matchCountSetting: document.querySelector("#match-count-setting"),
   matchCountLabel: document.querySelector("#match-count-label"),
@@ -24,6 +26,7 @@ const elements = {
   matchCountHint: document.querySelector("#match-count-hint"),
   matchList: document.querySelector("#match-list"),
   standings: document.querySelector("#standings-content"),
+  shareStandings: document.querySelector("#share-standings"),
 };
 
 function createId() {
@@ -311,6 +314,29 @@ function advanceFromGroups() {
   advanceKnockoutRound();
 }
 
+function advanceFromLeague() {
+  const tournament = state.tournament;
+  if (tournament.format !== "league" || tournament.phase !== "league" || !tournament.leagueFinalEnabled) return;
+  const leagueMatches = tournament.matches.filter((match) => match.phase !== "knockout" && !match.bye);
+  if (!leagueMatches.length || leagueMatches.some((match) => match.homeScore === "" || match.awayScore === "")) return;
+
+  const standings = standingsFor(tournament.teams.map((team) => team.id), leagueMatches);
+  if (standings.length < 2) {
+    showToast("No hay suficientes equipos para disputar la final de liga.");
+    return;
+  }
+  tournament.matches.push({
+    id: createId(),
+    homeId: standings[0].team.id,
+    awayId: standings[1].team.id,
+    homeScore: "",
+    awayScore: "",
+    round: "FINAL",
+    phase: "knockout",
+  });
+  tournament.phase = "knockout";
+}
+
 function buildTournament() {
   const format = selectedFormat();
   if (state.teams.length < 2) return;
@@ -338,13 +364,12 @@ function buildTournament() {
     document.querySelector("#tournament-name").focus();
     return;
   }
-  const edition = document.querySelector("#tournament-edition").value.trim();
   const date = document.querySelector("#tournament-date").value;
   const tournament = {
     name: title,
-    edition,
     date,
     format,
+    leagueFinalEnabled: format === "league" && elements.leagueFinalToggle.checked,
     teams: [...state.teams],
     groups: [],
     matches: [],
@@ -460,6 +485,7 @@ function renderMatches() {
       input.className = "score-input";
       input.setAttribute("aria-label", "Goles");
       input.disabled = (match.phase === "groups" && tournament.phase !== "groups")
+        || (tournament.format === "league" && tournament.phase !== "league" && match.phase !== "knockout")
         || (match.phase === "knockout" && (tournament.phase !== "knockout" || match.round !== activeKnockoutRound));
     });
     homeScore.value = match.homeScore;
@@ -500,6 +526,7 @@ function renderMatches() {
         match.winnerId = nextHomeScore > nextAwayScore ? match.homeId : match.awayId;
       }
       if (match.phase === "groups" && state.tournament.phase === "groups") advanceFromGroups();
+      if (state.tournament.format === "league" && state.tournament.phase === "league") advanceFromLeague();
       if (match.phase === "knockout") advanceKnockoutRound();
       saveState();
       renderDashboardContent();
@@ -575,6 +602,26 @@ function standingsFor(teamIds, matches) {
   return table;
 }
 
+function getStandingsTables(tournament) {
+  if (tournament.format === "groups") {
+    const groupMatches = tournament.matches.filter((match) => match.phase === "groups" && !match.bye);
+    return tournament.groups.map((group) => ({
+      name: group.name,
+      table: standingsFor(group.teamIds, groupMatches),
+    }));
+  }
+  if (tournament.format === "league") {
+    return [{
+      name: "CLASIFICACIÓN",
+      table: standingsFor(
+        tournament.teams.map((team) => team.id),
+        tournament.matches.filter((match) => match.phase !== "knockout"),
+      ),
+    }];
+  }
+  return [];
+}
+
 function homeScoreValue(score) {
   return Number.isFinite(Number(score)) && Number(score) >= 0 ? Number(score) : 0;
 }
@@ -614,16 +661,17 @@ function makeStandingsTable(table, qualifiedCount = 0) {
 function renderStandings() {
   elements.standings.replaceChildren();
   const tournament = state.tournament;
+  const standingsTables = getStandingsTables(tournament);
+  elements.shareStandings.classList.toggle("hidden", standingsTables.length === 0);
   if (tournament.format === "groups") {
     document.querySelector("#standings-heading").textContent = "FASE DE GRUPOS";
-    tournament.groups.forEach((group) => {
+    standingsTables.forEach(({ name, table }) => {
       const block = document.createElement("section");
       block.className = "group-block";
       const title = document.createElement("h4");
       title.className = "group-title";
-      title.textContent = group.name;
-      const groupMatches = tournament.matches.filter((match) => match.phase === "groups" && !match.bye);
-      block.append(title, makeStandingsTable(standingsFor(group.teamIds, groupMatches), 2));
+      title.textContent = name;
+      block.append(title, makeStandingsTable(table, 2));
       elements.standings.append(block);
     });
     const bracket = renderBracket(tournament);
@@ -634,14 +682,23 @@ function renderStandings() {
     if (bracket) elements.standings.append(bracket);
   } else {
     document.querySelector("#standings-heading").textContent = "CLASIFICACIÓN";
-    const table = standingsFor(tournament.teams.map((team) => team.id), tournament.matches);
-    elements.standings.append(makeStandingsTable(table));
+    elements.standings.append(makeStandingsTable(standingsTables[0].table));
+    const bracket = renderBracket(tournament);
+    if (bracket) elements.standings.append(bracket);
   }
   const winner = tournament.winnerId && getTeam(tournament.winnerId);
   if (winner) {
-    const champion = document.createElement("p");
+    const champion = document.createElement("div");
     champion.className = "champion-banner";
-    champion.textContent = `🏆 CAMPEÓN: ${winner.name}`;
+    const label = document.createElement("span");
+    label.textContent = `🏆 CAMPEÓN: ${winner.name}`;
+    const shareButton = document.createElement("button");
+    shareButton.className = "standings-share-button";
+    shareButton.type = "button";
+    shareButton.textContent = "COMPARTIR ↗";
+    shareButton.setAttribute("aria-label", `Compartir al equipo campeón ${winner.name}`);
+    shareButton.addEventListener("click", () => shareChampion(tournament, winner, shareButton));
+    champion.append(label, shareButton);
     elements.standings.append(champion);
   }
 }
@@ -678,10 +735,17 @@ function renderDashboardContent() {
   const tournament = state.tournament;
   const scheduledMatches = tournament.matches.filter((match) => !match.bye);
   const played = scheduledMatches.filter((match) => match.homeScore !== "" && match.awayScore !== "").length;
+  const formatStatus = tournament.phase === "complete"
+    ? "FINALIZADO"
+    : tournament.format === "groups"
+      ? tournament.phase === "knockout" ? "FASE FINAL" : "GRUPOS"
+      : tournament.format === "league"
+        ? tournament.phase === "knockout" ? "FINAL DE LIGA" : "LIGA"
+        : "ELIMINATORIA";
   const stats = [
     ["EQUIPOS", tournament.teams.length],
     ["PARTIDOS JUGADOS", `${played} / ${scheduledMatches.length}`],
-    ["FORMATO", tournament.phase === "complete" ? "FINALIZADO" : tournament.format === "groups" && tournament.phase === "knockout" ? "FASE FINAL" : tournament.format === "groups" ? "GRUPOS" : tournament.format === "league" ? "LIGA" : "ELIMINATORIA"],
+    ["FORMATO", formatStatus],
   ];
   const container = document.querySelector("#dashboard-stats");
   container.replaceChildren();
@@ -705,8 +769,10 @@ function renderDashboard() {
   document.querySelector("#dashboard-title").textContent = tournament.name;
   const formatName = tournament.format === "groups"
     ? tournament.phase === "knockout" ? "Fase de grupos · fase final" : "Fase de grupos"
-    : tournament.format === "league" ? "Liga · todos contra todos, ida y vuelta" : "Eliminatoria directa";
-  document.querySelector("#dashboard-subtitle").textContent = [tournament.edition, tournament.date, formatName].filter(Boolean).join(" · ");
+    : tournament.format === "league"
+      ? tournament.phase === "knockout" ? "Liga · final" : "Liga · todos contra todos, ida y vuelta"
+      : "Eliminatoria directa";
+  document.querySelector("#dashboard-subtitle").textContent = [tournament.date, formatName].filter(Boolean).join(" · ");
   document.querySelector("#matches-heading").textContent = tournament.format === "league" ? "JORNADAS" : "PARTIDOS";
   renderDashboardContent();
 }
@@ -721,25 +787,6 @@ function getTournamentFormatLabel(tournament) {
   if (tournament.format === "groups") return "FASE DE GRUPOS + ELIMINATORIA";
   if (tournament.format === "league") return "LIGA · TODOS CONTRA TODOS";
   return "ELIMINATORIA DIRECTA";
-}
-
-function getShareSummary(tournament) {
-  const date = formatStartDate(tournament.date);
-  const details = [tournament.edition, date, getTournamentFormatLabel(tournament), `${tournament.teams.length} equipos`].filter(Boolean);
-  const fixtureLines = tournament.matches.slice(0, 20).map((match) => {
-    const home = getTeam(match.homeId);
-    const away = getTeam(match.awayId);
-    if (!home) return "";
-    if (match.bye) return match.phase === "groups"
-      ? `${match.round}: ${home.name} descansa`
-      : `${match.round}: ${home.name} avanza automáticamente`;
-    if (!away) return "";
-    const score = match.homeScore !== "" && match.awayScore !== "" ? ` ${match.homeScore}-${match.awayScore} ` : " vs ";
-    return `${match.round}: ${home.name}${score}${away.name}`;
-  }).filter(Boolean);
-  const remainingMatches = tournament.matches.length - fixtureLines.length;
-  if (remainingMatches > 0) fixtureLines.push(`Y ${remainingMatches} eventos más...`);
-  return [`${tournament.name}`, details.join(" · "), "", ...fixtureLines].filter((line) => line !== undefined).join("\n");
 }
 
 function getSafeFileName(name) {
@@ -769,8 +816,7 @@ function fitCanvasText(context, text, maxWidth, initialSize, minSize = 14) {
   return context.font;
 }
 
-function drawPosterLogo(context, team, image, x, y) {
-  const size = 64;
+function drawPosterLogo(context, team, image, x, y, size = 64) {
   if (image && image.complete && image.naturalWidth > 0) {
     const scale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
     const width = image.naturalWidth * scale;
@@ -783,7 +829,7 @@ function drawPosterLogo(context, team, image, x, y) {
     context.restore();
   } else {
     context.fillStyle = "#c6ff00";
-    context.font = '700 30px "Barlow Condensed", sans-serif';
+    context.font = `700 ${Math.round(size * 0.47)}px "Barlow Condensed", sans-serif`;
     context.textAlign = "center";
     context.textBaseline = "middle";
     context.fillText(team.name.trim().charAt(0).toUpperCase(), x + size / 2, y + size / 2);
@@ -837,7 +883,7 @@ function renderFixturePosterPage(tournament, matches, pageNumber, pageCount, log
   context.textAlign = "left";
   context.fillStyle = "#f3f6f3";
   context.font = '700 20px "DM Sans", sans-serif';
-  context.fillText("CANCHA", 120, 71);
+  context.fillText("TORNEOPLAY", 120, 71);
   context.fillStyle = "#a0b0ad";
   context.font = '700 13px "DM Sans", sans-serif';
   context.fillText("MATCHDAY · TEMPORADA 26", 120, 94);
@@ -853,7 +899,7 @@ function renderFixturePosterPage(tournament, matches, pageNumber, pageCount, log
   context.fillText(tournament.name.toUpperCase(), 62, 174);
   context.fillStyle = "#a9b8b7";
   context.font = '700 16px "DM Sans", sans-serif';
-  const details = [tournament.edition, formatStartDate(tournament.date), getTournamentFormatLabel(tournament)].filter(Boolean);
+  const details = [formatStartDate(tournament.date), getTournamentFormatLabel(tournament)].filter(Boolean);
   context.fillText(details.join("  ·  ") || getTournamentFormatLabel(tournament), 64, 210);
 
   context.fillStyle = "#c6ff00";
@@ -930,7 +976,7 @@ function renderFixturePosterPage(tournament, matches, pageNumber, pageCount, log
   context.textAlign = "right";
   context.fillStyle = "#c6ff00";
   context.font = '700 14px "DM Sans", sans-serif';
-  context.fillText("CANCHA", width - 62, footerTop + 40);
+  context.fillText("TORNEOPLAY", width - 62, footerTop + 40);
 
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
@@ -958,6 +1004,216 @@ async function createMatchImage(tournament, match) {
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
   const logoImages = await loadPosterLogos(tournament.teams);
   return renderFixturePosterPage(tournament, [match], 1, 1, logoImages, match.bye ? 0 : 1);
+}
+
+async function createStandingsImage(tournament, tables) {
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  const width = 1080;
+  const topHeight = 250;
+  const rowHeight = 72;
+  const tableHeights = tables.map(({ table }) => 104 + table.length * rowHeight);
+  const height = topHeight + tableHeights.reduce((total, tableHeight) => total + tableHeight, 0) + 100;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("No se pudo crear la imagen de la clasificación.");
+
+  const background = context.createLinearGradient(0, 0, width, height);
+  background.addColorStop(0, "#081015");
+  background.addColorStop(0.55, "#111d20");
+  background.addColorStop(1, "#0b1216");
+  context.fillStyle = background;
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = "#c6ff00";
+  context.fillRect(0, 0, width, 10);
+  context.strokeStyle = "#c6ff001b";
+  context.lineWidth = 1;
+  for (let x = -height; x < width; x += 95) {
+    context.beginPath();
+    context.moveTo(x, 10);
+    context.lineTo(x + height * 0.6, height);
+    context.stroke();
+  }
+
+  context.strokeStyle = "#c6ff00";
+  context.lineWidth = 2;
+  context.strokeRect(58, 52, 48, 48);
+  context.fillStyle = "#c6ff00";
+  context.font = 'italic 700 34px "Barlow Condensed", sans-serif';
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText("C", 82, 77);
+  context.textAlign = "left";
+  context.fillStyle = "#f3f6f3";
+  context.font = '700 20px "DM Sans", sans-serif';
+  context.fillText("TORNEOPLAY", 120, 71);
+  context.fillStyle = "#a0b0ad";
+  context.font = '700 13px "DM Sans", sans-serif';
+  context.fillText("TABLA DE CLASIFICACIÓN", 120, 94);
+
+  context.fillStyle = "#f3f6f3";
+  context.font = fitCanvasText(context, tournament.name.toUpperCase(), width - 124, 54, 28);
+  context.fillText(tournament.name.toUpperCase(), 62, 157);
+  context.fillStyle = "#a9b8b7";
+  context.font = '700 16px "DM Sans", sans-serif';
+  context.fillText(getTournamentFormatLabel(tournament), 64, 194);
+
+  const logoImages = await loadPosterLogos(tournament.teams);
+  let tableTop = topHeight;
+  tables.forEach(({ name, table }, tableIndex) => {
+    context.fillStyle = "#c6ff00";
+    context.fillRect(62, tableTop + 12, 28, 3);
+    context.fillStyle = "#f3f6f3";
+    context.font = '700 22px "Barlow Condensed", sans-serif';
+    context.textAlign = "left";
+    context.textBaseline = "alphabetic";
+    context.fillText(name.toUpperCase(), 101, tableTop + 20);
+
+    const headerY = tableTop + 54;
+    context.fillStyle = "#c6ff0018";
+    context.fillRect(54, headerY, width - 108, 40);
+    context.fillStyle = "#a9b8b7";
+    context.font = '700 14px "DM Sans", sans-serif';
+    context.textAlign = "left";
+    context.fillText("EQUIPO", 210, headerY + 25);
+    context.textAlign = "right";
+    context.fillText("PJ", 755, headerY + 25);
+    context.fillText("DG", 850, headerY + 25);
+    context.fillText("GF", 930, headerY + 25);
+    context.fillStyle = "#c6ff00";
+    context.fillText("PTS", 1015, headerY + 25);
+
+    table.forEach((entry, index) => {
+      const rowY = headerY + 40 + index * rowHeight;
+      context.fillStyle = index % 2 === 0 ? "#122025dd" : "#0d171bdd";
+      context.fillRect(54, rowY, width - 108, rowHeight);
+      context.fillStyle = "#c6ff00";
+      context.fillRect(54, rowY, 3, rowHeight);
+      context.fillStyle = index < 2 && tournament.format === "groups" ? "#c6ff00" : "#a9b8b7";
+      context.font = '700 18px "DM Sans", sans-serif';
+      context.textAlign = "left";
+      context.textBaseline = "middle";
+      context.fillText(String(index + 1).padStart(2, "0"), 80, rowY + rowHeight / 2);
+      drawPosterLogo(context, entry.team, logoImages.get(entry.team.id), 130, rowY + 4);
+      context.fillStyle = "#f3f6f3";
+      context.font = fitCanvasText(context, entry.team.name, 480, 22, 14);
+      context.textAlign = "left";
+      context.fillText(entry.team.name, 210, rowY + rowHeight / 2);
+      context.textAlign = "right";
+      context.fillStyle = "#c3c8bd";
+      context.font = '600 18px "DM Sans", sans-serif';
+      context.fillText(String(entry.played), 755, rowY + rowHeight / 2);
+      context.fillText(String(entry.goalsFor - entry.goalsAgainst), 850, rowY + rowHeight / 2);
+      context.fillText(String(entry.goalsFor), 930, rowY + rowHeight / 2);
+      context.fillStyle = "#c6ff00";
+      context.font = '700 20px "DM Sans", sans-serif';
+      context.fillText(String(entry.points), 1015, rowY + rowHeight / 2);
+    });
+    tableTop += tableHeights[tableIndex];
+  });
+
+  context.strokeStyle = "#ffffff20";
+  context.beginPath();
+  context.moveTo(58, height - 68);
+  context.lineTo(width - 58, height - 68);
+  context.stroke();
+  context.fillStyle = "#a9b8b7";
+  context.font = '500 14px "DM Sans", sans-serif';
+  context.textAlign = "left";
+  context.fillText("COMPITE · COMPARTE · HAZ HISTORIA", 62, height - 38);
+  context.fillStyle = "#c6ff00";
+  context.font = '700 14px "DM Sans", sans-serif';
+  context.textAlign = "right";
+  context.fillText("TORNEOPLAY", width - 62, height - 38);
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error("El navegador no pudo exportar la imagen."));
+    }, "image/png");
+  });
+}
+
+async function createChampionImage(tournament, winner) {
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  const width = 1080;
+  const height = 720;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("No se pudo crear la imagen del campeón.");
+
+  const background = context.createLinearGradient(0, 0, width, height);
+  background.addColorStop(0, "#081015");
+  background.addColorStop(0.55, "#111d20");
+  background.addColorStop(1, "#0b1216");
+  context.fillStyle = background;
+  context.fillRect(0, 0, width, height);
+  context.fillStyle = "#c6ff00";
+  context.fillRect(0, 0, width, 10);
+  context.strokeStyle = "#c6ff001b";
+  context.lineWidth = 1;
+  for (let x = -height; x < width; x += 95) {
+    context.beginPath();
+    context.moveTo(x, 10);
+    context.lineTo(x + height * 0.6, height);
+    context.stroke();
+  }
+
+  context.strokeStyle = "#c6ff00";
+  context.lineWidth = 2;
+  context.strokeRect(58, 52, 48, 48);
+  context.fillStyle = "#c6ff00";
+  context.font = 'italic 700 34px "Barlow Condensed", sans-serif';
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText("C", 82, 77);
+  context.textAlign = "left";
+  context.fillStyle = "#f3f6f3";
+  context.font = '700 20px "DM Sans", sans-serif';
+  context.fillText("TORNEOPLAY", 120, 71);
+  context.fillStyle = "#a0b0ad";
+  context.font = '700 13px "DM Sans", sans-serif';
+  context.fillText("TORNEO FINALIZADO", 120, 94);
+
+  context.textAlign = "center";
+  context.fillStyle = "#a9b8b7";
+  context.font = '700 16px "DM Sans", sans-serif';
+  context.fillText(tournament.name.toUpperCase(), width / 2, 170);
+  context.fillStyle = "#c6ff00";
+  context.font = '700 48px "Barlow Condensed", sans-serif';
+  context.fillText("CAMPEÓN", width / 2, 245);
+
+  const logoImages = await loadPosterLogos([winner]);
+  drawPosterLogo(context, winner, logoImages.get(winner.id), width / 2 - 90, 300, 180);
+  context.fillStyle = "#f3f6f3";
+  context.font = fitCanvasText(context, winner.name.toUpperCase(), width - 150, 58, 28);
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.fillText(winner.name.toUpperCase(), width / 2, 540);
+
+  context.strokeStyle = "#ffffff20";
+  context.beginPath();
+  context.moveTo(58, 630);
+  context.lineTo(width - 58, 630);
+  context.stroke();
+  context.fillStyle = "#a9b8b7";
+  context.font = '500 14px "DM Sans", sans-serif';
+  context.textAlign = "left";
+  context.fillText("COMPITE · COMPARTE · HAZ HISTORIA", 62, 672);
+  context.fillStyle = "#c6ff00";
+  context.font = '700 14px "DM Sans", sans-serif';
+  context.textAlign = "right";
+  context.fillText("TORNEOPLAY", width - 62, 672);
+
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error("El navegador no pudo exportar la imagen."));
+    }, "image/png");
+  });
 }
 
 function downloadImage(image, fileName) {
@@ -1007,27 +1263,69 @@ async function shareFixtures() {
     const files = images.map((image, index) => new File([image], images.length === 1
       ? `${baseName}-enfrentamientos.png`
       : `${baseName}-enfrentamientos-${String(index + 1).padStart(2, "0")}.png`, { type: "image/png" }));
-    const shareData = { title: tournament.name, text: getShareSummary(tournament), files };
     const canShareFiles = typeof navigator.canShare === "function" && navigator.canShare({ files });
-    if (typeof navigator.share === "function") {
-      await navigator.share(canShareFiles ? shareData : { title: shareData.title, text: shareData.text });
-      showToast(canShareFiles ? "Torneo compartido." : "Resumen del torneo compartido.");
+    if (typeof navigator.share === "function" && canShareFiles) {
+      await navigator.share({ files });
+      showToast("Imágenes del torneo compartidas.");
       return;
     }
 
     downloadFixtureImages(images, tournament);
-    if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-      try {
-        await navigator.clipboard.writeText(shareData.text);
-        showToast("Imagen descargada y resumen copiado. Ya puedes enviarlos a tus amigos.");
-      } catch (error) {
-        showToast("Imagen descargada. Adjunta el archivo para compartir el torneo.");
-      }
-    } else {
-      showToast("Imagen descargada. Adjunta el archivo para compartir el torneo.");
-    }
+    showToast(images.length === 1
+      ? "Imagen del torneo descargada. Adjunta el archivo para compartirla."
+      : `Se descargaron ${images.length} imágenes del torneo para compartir.`);
   } catch (error) {
     if (error.name !== "AbortError") showToast(`No se pudo compartir: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function shareStandings() {
+  const tournament = state.tournament;
+  if (!tournament) return;
+  const tables = getStandingsTables(tournament);
+  if (!tables.length) return;
+  const button = elements.shareStandings;
+  button.disabled = true;
+  try {
+    const image = await createStandingsImage(tournament, tables);
+    const fileName = `${getSafeFileName(tournament.name)}-clasificacion.png`;
+    const file = new File([image], fileName, { type: "image/png" });
+    const canShareFile = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
+    if (typeof navigator.share === "function" && canShareFile) {
+      await navigator.share({ files: [file] });
+      showToast("Imagen de la clasificación compartida.");
+      return;
+    }
+
+    downloadImage(image, fileName);
+    showToast("Imagen de la clasificación descargada para compartir.");
+  } catch (error) {
+    if (error.name !== "AbortError") showToast(`No se pudo compartir la clasificación: ${error.message}`);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function shareChampion(tournament, winner, button) {
+  if (tournament.phase !== "complete" || tournament.winnerId !== winner.id) return;
+  button.disabled = true;
+  try {
+    const image = await createChampionImage(tournament, winner);
+    const fileName = `${getSafeFileName(tournament.name)}-campeon-${getSafeFileName(winner.name)}.png`;
+    const file = new File([image], fileName, { type: "image/png" });
+    const canShareFile = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
+    if (typeof navigator.share === "function" && canShareFile) {
+      await navigator.share({ files: [file] });
+      showToast("Imagen del campeón compartida.");
+      return;
+    }
+
+    downloadImage(image, fileName);
+    showToast("Imagen del campeón descargada para compartir.");
+  } catch (error) {
+    if (error.name !== "AbortError") showToast(`No se pudo compartir al campeón: ${error.message}`);
   } finally {
     button.disabled = false;
   }
@@ -1039,14 +1337,9 @@ function getMatchShareData(tournament, match) {
   const away = tournament.teams.find((team) => team.id === match.awayId);
   const isRest = match.bye && match.phase === "groups";
   const matchName = away ? `${home.name} vs ${away.name}` : isRest ? `${home.name} · descansa` : `${home.name} · clasificación`;
-  const result = match.bye
-    ? isRest ? "Descanso esta fecha" : "Clasifica automáticamente"
-    : match.homeScore !== "" && match.awayScore !== ""
-      ? `Resultado: ${match.homeScore} - ${match.awayScore}`
-      : "Partido pendiente";
+  const isFinished = match.bye || (match.homeScore !== "" && match.awayScore !== "");
   return {
-    title: `${tournament.name}: ${matchName}`,
-    text: `${tournament.name}\n${match.round}\n${matchName}\n${result}`,
+    text: `${tournament.name}\n${matchName}\n${isFinished ? "FINALIZADO" : "PENDIENTE"}`,
     fileName: `${getSafeFileName(matchName)}.png`,
   };
 }
@@ -1059,10 +1352,10 @@ async function shareMatch(match, button) {
     const share = getMatchShareData(tournament, match);
     const image = await createMatchImage(tournament, match);
     const file = new File([image], share.fileName, { type: "image/png" });
-    const shareData = { title: share.title, text: share.text, files: [file] };
+    const shareData = { text: share.text, files: [file] };
     const canShareFile = typeof navigator.canShare === "function" && navigator.canShare({ files: [file] });
     if (typeof navigator.share === "function") {
-      await navigator.share(canShareFile ? shareData : { title: share.title, text: share.text });
+      await navigator.share(canShareFile ? shareData : { text: share.text });
       if (canShareFile) {
         showToast("Partido e imagen compartidos.");
       } else {
@@ -1136,6 +1429,7 @@ document.querySelectorAll('input[name="format"]').forEach((input) => {
   input.addEventListener("change", () => {
     document.querySelectorAll(".format-option").forEach((option) => option.classList.toggle("selected", option.contains(input) && input.checked));
     elements.groupsSetting.classList.toggle("hidden", selectedFormat() !== "groups");
+    elements.leagueFinalSetting.classList.toggle("hidden", selectedFormat() !== "league");
     updateMatchCountSetting();
   });
 });
@@ -1153,15 +1447,18 @@ document.querySelector("#edit-tournament").addEventListener("click", () => {
 });
 document.querySelector("#export-fixtures").addEventListener("click", exportFixtureImages);
 document.querySelector("#share-fixtures").addEventListener("click", shareFixtures);
-document.querySelector("#reset-button").addEventListener("click", () => {
+elements.shareStandings.addEventListener("click", shareStandings);
+document.querySelector("#reset-button").addEventListener("click", (event) => {
+  event.preventDefault();
   state.teams = [];
   state.tournament = null;
   document.querySelector("#tournament-name").value = "";
-  document.querySelector("#tournament-edition").value = "";
   document.querySelector("#tournament-date").value = "";
   document.querySelector('input[name="format"][value="groups"]').checked = true;
   document.querySelectorAll(".format-option").forEach((option, index) => option.classList.toggle("selected", index === 0));
   elements.groupsSetting.classList.remove("hidden");
+  elements.leagueFinalSetting.classList.add("hidden");
+  elements.leagueFinalToggle.checked = false;
   delete elements.matchCountInput.dataset.userEdited;
   updateMatchCountSetting();
   elements.dashboard.classList.add("hidden");
