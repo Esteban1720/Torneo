@@ -109,9 +109,7 @@ async function initializeHome() {
   try {
     const firebaseService = await firebaseServicePromise;
     const page = await firebaseService.listTournamentsPage();
-    const merged = new Map(tournaments.map((tournament) => [tournament.id, tournament]));
-    page.tournaments.forEach((tournament) => merged.set(tournament.id, tournament));
-    tournaments = Array.from(merged.values()).sort((left, right) => dateMillis(right.createdAt) - dateMillis(left.createdAt));
+    tournaments = page.tournaments.sort((left, right) => dateMillis(right.createdAt) - dateMillis(left.createdAt));
     nextCursor = page.nextCursor;
     hasMore = page.hasMore;
     cacheTournamentList(tournaments);
