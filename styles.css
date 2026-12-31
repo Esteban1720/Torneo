@@ -317,6 +317,8 @@ html.loading-tournament #tournament-loading { display: block !important; }
 
 @media (max-width: 640px) {
   .home-main { padding-top: 0; padding-bottom: 48px; }
+  .home-create-button { min-height: 42px; gap: 5px; padding: 6px 10px; font-size: 15px; letter-spacing: .45px; }
+  .home-create-button > span { font-size: 22px; }
   .home-hero { border-radius: 19px; }
   .home-hero h1 { font-size: clamp(55px, 15vw, 82px); }
   .home-library { padding-top: 28px; }
@@ -326,8 +328,8 @@ html.loading-tournament #tournament-loading { display: block !important; }
   .home-search { font-size: 20px; }
 }
 @media (max-width: 390px) {
-  .home-create-button { min-height: 42px; gap: 5px; padding: 7px 10px; font-size: 15px; }
-  .home-create-button > span { font-size: 24px; }
+  .home-create-button { min-height: 40px; padding: 5px 8px; font-size: 14px; }
+  .home-create-button > span { font-size: 20px; }
   .home-library-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
   .home-search-hint { display: none; }
 }
