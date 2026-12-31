@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#080d11">
+  <title>TorneoPlay — Organiza tu torneo FC</title>
+  <script>
+    if (new URLSearchParams(window.location.search).get("id")) {
+      document.documentElement.classList.add("loading-tournament");
+    }
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html" aria-label="Volver a TorneoPlay"><span class="brand-mark">T</span><span>TORNEOPLAY<span class="brand-period">.</span></span></a>
+    <a class="secondary-button builder-home-link" href="index.html"><span aria-hidden="true">⌂</span> INICIO</a>
+  </header>
+
+  <main>
+    <p class="tournament-loading hidden" id="tournament-loading" role="status" aria-live="polite">Cargando torneo…</p>
+    <section class="hero">
+      <div class="hero-copy">
+        <h1>TU CLUB.<br>TU <span>LEYENDA.</span></h1>
+        <p class="hero-description">Crea la competición. Reúne a tus rivales. Escribe una historia que se juega hasta el último minuto.</p>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="art-glow"></div><div class="art-ring ring-one"></div><div class="art-ring ring-two"></div>
+        <div class="art-ball">⚽</div><span class="art-label">SEASON<br>26</span>
+        <span class="art-coordinate">ESTADIO CENTRAL / NOCHE DE PARTIDO</span>
+      </div>
+    </section>
+
+    <section class="workspace" id="setup-view">
+      <div class="section-heading">
+        <div><p class="eyebrow"><span class="eyebrow-line"></span> CENTRO DE CONTROL</p><h2>DISEÑA TU COMPETENCIA</h2></div>
+        <span class="step-badge">CONFIGURACIÓN</span>
+      </div>
+
+      <div class="setup-grid">
+        <div class="setup-main">
+          <section class="panel tournament-panel">
+            <div class="panel-heading"><div><h3>LOS DATOS DEL TORNEO</h3><p>Primero lo primero: ¿cómo se va a llamar la copa?</p></div></div>
+            <label class="field-label" for="tournament-name">NOMBRE DEL TORNEO</label>
+            <div class="tournament-name-row">
+              <input id="tournament-name" class="text-input" type="text" maxlength="40" placeholder="Ej. Copa de los Campeones">
+              <span class="date-picker-control">
+                <button id="date-picker-button" class="date-picker-button" type="button" aria-label="Cambiar fecha de inicio" title="Cambiar fecha de inicio">▦</button>
+                <input id="tournament-date" class="date-picker-input" type="date" aria-label="Fecha de inicio" tabindex="-1">
+              </span>
+            </div>
+          </section>
+
+          <section class="panel format-panel">
+            <div class="panel-heading"><div><h3>ELIGE EL FORMATO</h3><p>Cada gran historia tiene su propia cancha.</p></div></div>
+            <div class="format-options">
+              <label class="format-option selected">
+                <input type="radio" name="format" value="groups" checked>
+                <span class="format-icon">▦</span><span class="format-name">FASE DE GRUPOS</span><span class="format-description">Un grupo y después eliminación.</span><span class="radio-dot"></span>
+              </label>
+              <label class="format-option">
+                <input type="radio" name="format" value="knockout">
+                <span class="format-icon">⌁</span><span class="format-name">ELIMINATORIA</span><span class="format-description">Pierdes y te vas. Así de simple.</span><span class="radio-dot"></span>
+              </label>
+              <label class="format-option">
+                <input type="radio" name="format" value="league">
+                <span class="format-icon">↻</span><span class="format-name">TIPO LIGA</span><span class="format-description">Todos contra todos, ida y vuelta.</span><span class="radio-dot"></span>
+              </label>
+            </div>
+            <div class="match-count-setting" id="match-count-setting">
+              <div><label class="field-label" for="match-count" id="match-count-label">PARTIDOS DE LIGA</label><input id="match-count" class="text-input" type="number" min="1" max="500" step="1" value="1"></div>
+              <p class="setting-hint" id="match-count-hint"></p>
+            </div>
+            <div class="league-final-setting hidden" id="league-final-setting">
+              <label class="league-final-choice" for="league-final-toggle">
+                <input id="league-final-toggle" type="checkbox">
+                <span class="league-final-copy"><strong>ACTIVAR FINAL DE LIGA</strong><span>Al terminar todos los partidos, los dos primeros jugarán la final.</span></span>
+              </label>
+            </div>
+            <div class="groups-setting" id="groups-setting"><span class="groups-setting-label">GRUPO ÚNICO</span><p class="setting-hint" id="group-preview">Agrega equipos para previsualizar el calendario.</p></div>
+          </section>
+        </div>
+
+        <aside class="panel teams-panel">
+          <div class="panel-heading"><div><h3>LOS QUE VAN A LA CANCHA</h3><p>Agrega equipos y su escudo.</p></div></div>
+          <form id="team-form" class="team-form">
+            <label class="field-label" for="team-name">NOMBRE DEL EQUIPO</label>
+            <input id="team-name" class="text-input" type="text" maxlength="28" placeholder="Ej. Real Madrid" autocomplete="off">
+            <label class="field-label logo-label" for="team-logo">ESCUDO <span class="optional">OPCIONAL · PNG, JPG, WEBP, GIF</span></label>
+            <div class="upload-control">
+              <label class="upload-button" for="team-logo" aria-label="Seleccionar escudo del equipo">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 2.5 20 5.7v5.5c0 5-3.1 8.5-8 10.3-4.9-1.8-8-5.3-8-10.3V5.7z"></path>
+                  <path d="m12 7.3 1.4 2.8 3.1.4-2.2 2.2.5 3.1-2.8-1.5-2.8 1.5.5-3.1-2.2-2.2 3.1-.4z"></path>
+                </svg>
+              </label>
+              <span class="upload-text" id="upload-label">Subir logo del equipo</span>
+              <input id="team-logo" type="file" aria-label="Archivo del escudo del equipo" accept="image/png,image/jpeg,image/webp,image/gif">
+            </div>
+            <div class="add-team-control">
+              <button class="add-team-button" type="submit" aria-label="Agregar equipo"><span aria-hidden="true">＋</span></button>
+              <span class="add-team-label">AGREGAR EQUIPO</span>
+            </div>
+          </form>
+          <div class="roster-header"><span>PLANTILLA</span><span id="team-count">0 EQUIPOS</span></div>
+          <ul class="team-list" id="team-list" aria-live="polite"></ul>
+          <p class="empty-roster" id="empty-roster">Todavía no hay equipos. El primero en llegar elige lado.</p>
+          <div class="roster-foot"><span class="roster-dot"></span> <span id="roster-guidance">Necesitas al menos 2 equipos</span></div>
+        </aside>
+      </div>
+      <div class="create-row"><p>Tu torneo se guarda en Firestore y en este dispositivo.</p><button class="create-button" id="create-button" type="button" disabled><span>CREAR TORNEO</span><span class="button-arrow">↗</span></button></div>
+    </section>
+
+    <section class="workspace dashboard hidden" id="dashboard-view">
+      <div class="section-heading dashboard-heading">
+        <div><p class="eyebrow"><span class="eyebrow-line"></span> EN JUEGO</p><h2 id="dashboard-title">COPA DE LOS CAMPEONES</h2><p class="dashboard-subtitle" id="dashboard-subtitle"></p></div>
+        <div class="dashboard-actions">
+          <button class="secondary-button" id="export-fixtures" type="button">↓ DESCARGAR IMAGEN</button>
+          <button class="share-button" id="share-fixtures" type="button">COMPARTIR ↗</button>
+          <button class="secondary-button" id="edit-tournament" type="button">← EDITAR TORNEO</button>
+        </div>
+      </div>
+      <div class="dashboard-stats" id="dashboard-stats"></div>
+      <div class="dashboard-content">
+        <section class="panel matches-panel"><div class="dashboard-panel-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> CALENDARIO</p><h3 id="matches-heading">PARTIDOS</h3></div><span class="match-count" id="match-count"></span></div><div id="match-list" class="match-list"></div></section>
+        <aside class="panel standings-panel"><div class="dashboard-panel-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> TABLA</p><h3 id="standings-heading">CLASIFICACIÓN</h3></div><button class="standings-share-button" id="share-standings" type="button" aria-label="Compartir tabla de clasificación">COMPARTIR ↗</button></div><div id="standings-content"></div></aside>
+      </div>
+    </section>
+  </main>
+  <footer class="footer"><a class="brand footer-brand" href="index.html"><span class="brand-mark">T</span><span>TORNEOPLAY<span class="brand-period">.</span></span></a><span>HECHO PARA QUIENES VIVEN EL JUEGO.</span><span>EL PARTIDO LO JUEGAS TÚ.</span></footer>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</body>
+</html>

@@ -1,6 +1,17 @@
+import { cacheTournament, getCachedTournament } from "./tournament-cache.js";
+
+const firebaseServicePromise = import("./firebase-service.js");
 const STORAGE_KEY = "cancha-tournament-v1";
 const MAX_MATCH_COUNT = 500;
-const state = { teams: [], tournament: null, toastTimer: null };
+const state = {
+  teams: [],
+  tournament: null,
+  pendingTournamentId: null,
+  pendingTournamentOwnerUid: null,
+  canEdit: true,
+  backendReady: false,
+  toastTimer: null,
+};
 
 const elements = {
   setup: document.querySelector("#setup-view"),
@@ -24,15 +35,26 @@ const elements = {
   matchCountLabel: document.querySelector("#match-count-label"),
   matchCountInput: document.querySelector("#match-count"),
   matchCountHint: document.querySelector("#match-count-hint"),
+  tournamentDate: document.querySelector("#tournament-date"),
+  datePickerButton: document.querySelector("#date-picker-button"),
   matchList: document.querySelector("#match-list"),
   standings: document.querySelector("#standings-content"),
   shareStandings: document.querySelector("#share-standings"),
+  editTournament: document.querySelector("#edit-tournament"),
+  tournamentLoading: document.querySelector("#tournament-loading"),
 };
 
 function createId() {
   return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function getCurrentDateValue() {
+  const date = new Date();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${date.getFullYear()}-${month}-${day}`;
 }
 
 function showToast(message) {
@@ -42,12 +64,33 @@ function showToast(message) {
   state.toastTimer = setTimeout(() => elements.toast.classList.remove("show"), 2800);
 }
 
-function saveState() {
+function saveLocalState() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ teams: state.teams, tournament: state.tournament }));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      teams: state.teams,
+      tournament: state.tournament,
+      pendingTournamentId: state.pendingTournamentId,
+      pendingTournamentOwnerUid: state.pendingTournamentOwnerUid,
+    }));
   } catch (error) {
     showToast("No se pudo guardar en el navegador. Puede que no haya espacio de almacenamiento disponible.");
   }
+}
+
+async function saveState() {
+  saveLocalState();
+  if (!state.backendReady || !state.tournament || !state.canEdit) return;
+  const { saveTournament } = await firebaseServicePromise;
+  const saved = await saveTournament(state.tournament);
+  state.tournament = { ...state.tournament, ...saved };
+  state.pendingTournamentId = null;
+  state.pendingTournamentOwnerUid = null;
+  cacheTournament(state.tournament);
+  saveLocalState();
+}
+
+function persistState() {
+  saveState().catch((error) => showToast(`No se pudo guardar en Firestore: ${error.message}`));
 }
 
 function loadState() {
@@ -57,6 +100,8 @@ function loadState() {
     state.teams = stored.teams.filter((team) => team && typeof team.name === "string" && typeof team.id === "string");
     if (stored.tournament && Array.isArray(stored.tournament.matches)) state.tournament = stored.tournament;
     state.teams = state.tournament?.teams || state.teams;
+    state.pendingTournamentId = stored.pendingTournamentId || null;
+    state.pendingTournamentOwnerUid = stored.pendingTournamentOwnerUid || null;
   } catch (error) {
     localStorage.removeItem(STORAGE_KEY);
     showToast("No se pudo cargar el torneo guardado. Puedes crear uno nuevo.");
@@ -67,7 +112,7 @@ function renderTeams() {
   elements.teamList.replaceChildren();
   elements.teamCount.textContent = `${state.teams.length} ${state.teams.length === 1 ? "EQUIPO" : "EQUIPOS"}`;
   elements.emptyRoster.classList.toggle("hidden", state.teams.length > 0);
-  elements.createButton.disabled = state.teams.length < 2;
+  elements.createButton.disabled = state.teams.length < 2 || !state.backendReady || !state.canEdit;
   elements.rosterGuidance.textContent = state.teams.length < 2 ? "Necesitas al menos 2 equipos" : `${state.teams.length} equipos listos para jugar`;
   elements.rosterDot.classList.toggle("ready", state.teams.length >= 2);
   updateGroupPreview();
@@ -98,10 +143,14 @@ function renderTeams() {
     remove.setAttribute("aria-label", `Eliminar ${team.name}`);
     remove.textContent = "×";
     remove.addEventListener("click", () => {
+      if (state.tournament?.id) {
+        state.pendingTournamentId = state.tournament.id;
+        state.pendingTournamentOwnerUid = state.tournament.ownerUid;
+      }
       state.teams = state.teams.filter((entry) => entry.id !== team.id);
       if (state.tournament) state.tournament = null;
       renderTeams();
-      saveState();
+      persistState();
     });
     item.append(logo, name, number, remove);
     elements.teamList.append(item);
@@ -337,7 +386,7 @@ function advanceFromLeague() {
   tournament.phase = "knockout";
 }
 
-function buildTournament() {
+async function buildTournament() {
   const format = selectedFormat();
   if (state.teams.length < 2) return;
   if (format === "groups" && state.teams.length < 3) {
@@ -364,11 +413,16 @@ function buildTournament() {
     document.querySelector("#tournament-name").focus();
     return;
   }
-  const date = document.querySelector("#tournament-date").value;
+  const date = elements.tournamentDate.value || getCurrentDateValue();
+  const previousTournament = state.tournament;
   const tournament = {
+    id: previousTournament?.id || state.pendingTournamentId || undefined,
+    ownerUid: previousTournament?.ownerUid || state.pendingTournamentOwnerUid || undefined,
+    createdAt: previousTournament?.createdAt,
     name: title,
     date,
     format,
+    matchCount: format === "league" ? matchCount : null,
     leagueFinalEnabled: format === "league" && elements.leagueFinalToggle.checked,
     teams: [...state.teams],
     groups: [],
@@ -386,7 +440,14 @@ function buildTournament() {
   }
   state.tournament = tournament;
   if (format === "knockout") advanceKnockoutRound();
-  saveState();
+  elements.createButton.disabled = true;
+  try {
+    await saveState();
+  } catch (error) {
+    showToast(`No se pudo guardar el torneo en Firestore: ${error.message}`);
+    renderTeams();
+    return;
+  }
   renderDashboard();
   elements.setup.classList.add("hidden");
   elements.dashboard.classList.remove("hidden");
@@ -486,7 +547,8 @@ function renderMatches() {
       input.setAttribute("aria-label", "Goles");
       input.disabled = (match.phase === "groups" && tournament.phase !== "groups")
         || (tournament.format === "league" && tournament.phase !== "league" && match.phase !== "knockout")
-        || (match.phase === "knockout" && (tournament.phase !== "knockout" || match.round !== activeKnockoutRound));
+        || (match.phase === "knockout" && (tournament.phase !== "knockout" || match.round !== activeKnockoutRound))
+        || !state.canEdit;
     });
     homeScore.value = match.homeScore;
     awayScore.value = match.awayScore;
@@ -528,7 +590,7 @@ function renderMatches() {
       if (match.phase === "groups" && state.tournament.phase === "groups") advanceFromGroups();
       if (state.tournament.format === "league" && state.tournament.phase === "league") advanceFromLeague();
       if (match.phase === "knockout") advanceKnockoutRound();
-      saveState();
+      persistState();
       renderDashboardContent();
     };
     homeScore.addEventListener("change", saveScore);
@@ -766,6 +828,7 @@ function renderDashboardContent() {
 function renderDashboard() {
   const tournament = state.tournament;
   if (!tournament) return;
+  elements.editTournament.classList.toggle("hidden", !state.canEdit);
   document.querySelector("#dashboard-title").textContent = tournament.name;
   const formatName = tournament.format === "groups"
     ? tournament.phase === "knockout" ? "Fase de grupos · fase final" : "Fase de grupos"
@@ -793,17 +856,26 @@ function getSafeFileName(name) {
   return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "torneo";
 }
 
+const posterLogoCache = new Map();
+
 function loadPosterLogos(teams) {
-  return Promise.all(teams.map((team) => new Promise((resolve) => {
-    if (!team.logo) {
-      resolve([team.id, null]);
-      return;
+  return Promise.all(teams.map((team) => {
+    if (!team.logo) return Promise.resolve([team.id, null]);
+    let imagePromise = posterLogoCache.get(team.logo);
+    if (!imagePromise) {
+      imagePromise = new Promise((resolve) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = () => {
+          posterLogoCache.delete(team.logo);
+          resolve(null);
+        };
+        image.src = team.logo;
+      });
+      posterLogoCache.set(team.logo, imagePromise);
     }
-    const image = new Image();
-    image.onload = () => resolve([team.id, image]);
-    image.onerror = () => resolve([team.id, null]);
-    image.src = team.logo;
-  }))).then((entries) => new Map(entries));
+    return imagePromise.then((image) => [team.id, image]);
+  })).then((entries) => new Map(entries));
 }
 
 function fitCanvasText(context, text, maxWidth, initialSize, minSize = 14) {
@@ -1001,13 +1073,12 @@ async function createFixtureImages(tournament) {
 }
 
 async function createMatchImage(tournament, match) {
-  if (document.fonts && document.fonts.ready) await document.fonts.ready;
-  const logoImages = await loadPosterLogos(tournament.teams);
+  const teams = tournament.teams.filter((team) => team.id === match.homeId || team.id === match.awayId);
+  const logoImages = await loadPosterLogos(teams);
   return renderFixturePosterPage(tournament, [match], 1, 1, logoImages, match.bye ? 0 : 1);
 }
 
 async function createStandingsImage(tournament, tables) {
-  if (document.fonts && document.fonts.ready) await document.fonts.ready;
   const width = 1080;
   const topHeight = 250;
   const rowHeight = 72;
@@ -1383,15 +1454,13 @@ async function shareMatch(match, button) {
   }
 }
 
-function readLogo(file) {
-  return new Promise((resolve, reject) => {
-    if (!file) return resolve("");
-    if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) return reject(new Error("Usa una imagen PNG, JPG, WEBP o GIF."));
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("No se pudo leer el archivo de imagen."));
-    reader.readAsDataURL(file);
-  });
+async function readLogo(file) {
+  if (!file) return "";
+  if (!["image/png", "image/jpeg", "image/webp", "image/gif"].includes(file.type)) {
+    throw new Error("Usa una imagen PNG, JPG, WEBP o GIF.");
+  }
+  const { uploadLogo } = await firebaseServicePromise;
+  return uploadLogo(file);
 }
 
 elements.teamForm.addEventListener("submit", async (event) => {
@@ -1408,13 +1477,17 @@ elements.teamForm.addEventListener("submit", async (event) => {
   }
   try {
     const logo = await readLogo(elements.teamLogo.files[0]);
+    if (state.tournament?.id) {
+      state.pendingTournamentId = state.tournament.id;
+      state.pendingTournamentOwnerUid = state.tournament.ownerUid;
+    }
     state.teams.push({ id: createId(), name, logo });
     if (state.tournament) state.tournament = null;
     elements.teamName.value = "";
     elements.teamLogo.value = "";
     elements.uploadLabel.textContent = "Subir logo del equipo";
     renderTeams();
-    saveState();
+    persistState();
     elements.teamName.focus();
   } catch (error) {
     showToast(error.message);
@@ -1439,8 +1512,28 @@ elements.matchCountInput.addEventListener("input", () => {
   updateMatchCountSetting();
 });
 
+elements.datePickerButton.addEventListener("click", () => {
+  if (typeof elements.tournamentDate.showPicker === "function") {
+    elements.tournamentDate.showPicker();
+  } else {
+    elements.tournamentDate.focus();
+    elements.tournamentDate.click();
+  }
+});
+
 elements.createButton.addEventListener("click", buildTournament);
-document.querySelector("#edit-tournament").addEventListener("click", () => {
+elements.editTournament.addEventListener("click", () => {
+  const tournament = state.tournament;
+  document.querySelector("#tournament-name").value = tournament?.name || "";
+  elements.tournamentDate.value = tournament?.date || getCurrentDateValue();
+  const formatInput = document.querySelector(`input[name="format"][value="${tournament?.format || "groups"}"]`);
+  formatInput.checked = true;
+  formatInput.dispatchEvent(new Event("change", { bubbles: true }));
+  elements.leagueFinalToggle.checked = Boolean(tournament?.leagueFinalEnabled);
+  if (tournament?.format === "league" && tournament.matchCount) {
+    elements.matchCountInput.value = String(tournament.matchCount);
+  }
+  updateMatchCountSetting();
   elements.dashboard.classList.add("hidden");
   elements.setup.classList.remove("hidden");
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1448,30 +1541,93 @@ document.querySelector("#edit-tournament").addEventListener("click", () => {
 document.querySelector("#export-fixtures").addEventListener("click", exportFixtureImages);
 document.querySelector("#share-fixtures").addEventListener("click", shareFixtures);
 elements.shareStandings.addEventListener("click", shareStandings);
-document.querySelector("#reset-button").addEventListener("click", (event) => {
-  event.preventDefault();
-  state.teams = [];
-  state.tournament = null;
-  document.querySelector("#tournament-name").value = "";
-  document.querySelector("#tournament-date").value = "";
-  document.querySelector('input[name="format"][value="groups"]').checked = true;
-  document.querySelectorAll(".format-option").forEach((option, index) => option.classList.toggle("selected", index === 0));
-  elements.groupsSetting.classList.remove("hidden");
-  elements.leagueFinalSetting.classList.add("hidden");
-  elements.leagueFinalToggle.checked = false;
-  delete elements.matchCountInput.dataset.userEdited;
-  updateMatchCountSetting();
-  elements.dashboard.classList.add("hidden");
-  elements.setup.classList.remove("hidden");
-  saveState();
-  renderTeams();
-  window.scrollTo({ top: 0, behavior: "smooth" });
-});
 
-loadState();
-renderTeams();
-if (state.tournament) {
-  elements.setup.classList.add("hidden");
-  elements.dashboard.classList.remove("hidden");
-  renderDashboard();
+async function initializeBuilder() {
+  const parameters = new URLSearchParams(window.location.search);
+  const tournamentId = parameters.get("id");
+  const isNewTournament = parameters.get("nuevo") === "1";
+  const cachedTournament = tournamentId ? getCachedTournament(tournamentId) : null;
+  if (tournamentId) {
+    document.querySelector(".hero").classList.add("hidden");
+    elements.setup.classList.add("hidden");
+    elements.dashboard.classList.add("hidden");
+    elements.tournamentLoading.classList.remove("hidden");
+  }
+  if (cachedTournament) {
+    state.tournament = cachedTournament;
+    state.teams = cachedTournament.teams;
+    state.canEdit = false;
+    elements.tournamentDate.value = cachedTournament.date || getCurrentDateValue();
+    elements.tournamentLoading.classList.add("hidden");
+    elements.dashboard.classList.remove("hidden");
+    renderDashboard();
+    document.documentElement.classList.remove("loading-tournament");
+  }
+
+  try {
+    const firebaseService = await firebaseServicePromise;
+    await firebaseService.ensureAnonymousSession();
+    state.backendReady = true;
+
+    if (tournamentId) {
+      const record = await firebaseService.getTournament(tournamentId);
+      if (record) {
+        state.tournament = record.tournament;
+        state.teams = record.tournament.teams;
+        state.canEdit = record.canEdit;
+      } else if (cachedTournament) {
+        state.canEdit = false;
+        showToast("El torneo ya no está en Firestore; se muestran los datos guardados en este dispositivo.");
+      } else {
+        elements.tournamentLoading.textContent = "No se encontró ese torneo en Firestore.";
+        elements.tournamentLoading.classList.add("error");
+      }
+    } else if (!isNewTournament) {
+      loadState();
+      state.canEdit = true;
+      if (state.tournament?.id) {
+        const record = await firebaseService.getTournament(state.tournament.id);
+        if (record) {
+          state.tournament = record.tournament;
+          state.teams = record.tournament.teams;
+          state.canEdit = record.canEdit;
+        } else {
+          delete state.tournament.id;
+          delete state.tournament.ownerUid;
+        }
+      }
+    }
+
+    elements.tournamentDate.value = state.tournament?.date || getCurrentDateValue();
+    renderTeams();
+    if (state.tournament) {
+      elements.tournamentLoading.classList.add("hidden");
+      document.querySelector("#tournament-name").value = state.tournament.name;
+      elements.setup.classList.add("hidden");
+      elements.dashboard.classList.remove("hidden");
+      renderDashboard();
+      document.documentElement.classList.remove("loading-tournament");
+    } else if (!tournamentId) {
+      elements.setup.classList.remove("hidden");
+      elements.dashboard.classList.add("hidden");
+    }
+  } catch (error) {
+    state.backendReady = false;
+    if (tournamentId) {
+      if (state.tournament) {
+        state.canEdit = false;
+        renderDashboard();
+        showToast(`No se pudo actualizar; se muestran los datos guardados: ${error.message}`);
+      } else {
+        elements.tournamentLoading.textContent = `No se pudo cargar el torneo: ${error.message}`;
+        elements.tournamentLoading.classList.add("error");
+        elements.tournamentLoading.classList.remove("hidden");
+      }
+    } else {
+      renderTeams();
+      showToast(`No se pudo conectar con Firebase: ${error.message}`);
+    }
+  }
 }
+
+initializeBuilder();

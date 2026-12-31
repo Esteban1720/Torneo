@@ -4,113 +4,47 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="theme-color" content="#080d11">
-  <title>TorneoPlay — Organiza tu torneo FC</title>
+  <meta name="description" content="Encuentra tus torneos de TorneoPlay o crea una nueva competición.">
+  <title>TorneoPlay — Tus torneos</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=DM+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
-  <script src="app.js" defer></script>
+  <script type="module" src="home.js"></script>
 </head>
-<body>
-  <header class="topbar">
-    <a class="brand" href="#" id="reset-button" aria-label="TorneoPlay, iniciar un nuevo torneo"><span class="brand-mark">T</span><span>TORNEOPLAY<span class="brand-period">.</span></span></a>
+<body class="home-page">
+  <header class="topbar home-topbar">
+    <a class="brand" href="index.html" aria-label="TorneoPlay, inicio"><span class="brand-mark">T</span><span>TORNEOPLAY<span class="brand-period">.</span></span></a>
+    <a class="home-create-button" href="torneo.html?nuevo=1"><span aria-hidden="true">+</span> CREAR TORNEO</a>
   </header>
 
-  <main>
-    <section class="hero">
-      <div class="hero-copy">
-        <h1>TU CLUB.<br>TU <span>LEYENDA.</span></h1>
-        <p class="hero-description">Crea la competición. Reúne a tus rivales. Escribe una historia que se juega hasta el último minuto.</p>
-      </div>
-      <div class="hero-art" aria-hidden="true">
-        <div class="art-glow"></div><div class="art-ring ring-one"></div><div class="art-ring ring-two"></div>
-        <div class="art-ball">⚽</div><span class="art-label">SEASON<br>26</span>
-        <span class="art-coordinate">ESTADIO CENTRAL / NOCHE DE PARTIDO</span>
-      </div>
+  <main class="home-main">
+    <section class="home-hero">
+      <p class="eyebrow"><span class="eyebrow-line"></span> TU PRÓXIMO PARTIDO EMPIEZA AQUÍ</p>
+      <h1>BUSCA. CREA.<br><span>HAZ HISTORIA.</span></h1>
+      <p class="home-hero-description">Encuentra tus torneos y sigue la competición. ¿Listo para empezar una nueva temporada?</p>
+      <a class="home-hero-link" href="torneo.html?nuevo=1">CREAR UN TORNEO <span aria-hidden="true">↗</span></a>
     </section>
 
-    <section class="workspace" id="setup-view">
-      <div class="section-heading">
-        <div><p class="eyebrow"><span class="eyebrow-line"></span> CENTRO DE CONTROL</p><h2>DISEÑA TU COMPETENCIA</h2></div>
-        <span class="step-badge">CONFIGURACIÓN</span>
-      </div>
-
-      <div class="setup-grid">
-        <div class="setup-main">
-          <section class="panel tournament-panel">
-            <div class="panel-heading"><div><h3>LOS DATOS DEL TORNEO</h3><p>Primero lo primero: ¿cómo se va a llamar la copa?</p></div></div>
-            <label class="field-label" for="tournament-name">NOMBRE DEL TORNEO</label>
-            <input id="tournament-name" class="text-input" type="text" maxlength="40" placeholder="Ej. Copa de los Campeones" value="Copa de los Campeones">
-            <div class="field-row">
-              <div><label class="field-label" for="tournament-date">FECHA DE INICIO <span class="optional">OPCIONAL</span></label><input id="tournament-date" class="text-input" type="date"></div>
-            </div>
-          </section>
-
-          <section class="panel format-panel">
-            <div class="panel-heading"><div><h3>ELIGE EL FORMATO</h3><p>Cada gran historia tiene su propia cancha.</p></div></div>
-            <div class="format-options">
-              <label class="format-option selected">
-                <input type="radio" name="format" value="groups" checked>
-                <span class="format-icon">▦</span><span class="format-name">FASE DE GRUPOS</span><span class="format-description">Un grupo y después eliminación.</span><span class="radio-dot"></span>
-              </label>
-              <label class="format-option">
-                <input type="radio" name="format" value="knockout">
-                <span class="format-icon">⌁</span><span class="format-name">ELIMINATORIA</span><span class="format-description">Pierdes y te vas. Así de simple.</span><span class="radio-dot"></span>
-              </label>
-              <label class="format-option">
-                <input type="radio" name="format" value="league">
-                <span class="format-icon">↻</span><span class="format-name">TIPO LIGA</span><span class="format-description">Todos contra todos, ida y vuelta.</span><span class="radio-dot"></span>
-              </label>
-            </div>
-            <div class="match-count-setting" id="match-count-setting">
-              <div><label class="field-label" for="match-count" id="match-count-label">PARTIDOS DE LIGA</label><input id="match-count" class="text-input" type="number" min="1" max="500" step="1" value="1"></div>
-              <p class="setting-hint" id="match-count-hint"></p>
-            </div>
-            <div class="league-final-setting hidden" id="league-final-setting">
-              <label class="league-final-choice" for="league-final-toggle">
-                <input id="league-final-toggle" type="checkbox">
-                <span class="league-final-copy"><strong>ACTIVAR FINAL DE LIGA</strong><span>Al terminar todos los partidos, los dos primeros jugarán la final.</span></span>
-              </label>
-            </div>
-            <div class="groups-setting" id="groups-setting"><span class="groups-setting-label">GRUPO ÚNICO</span><p class="setting-hint" id="group-preview">Agrega equipos para previsualizar el calendario.</p></div>
-          </section>
+    <section class="home-library" aria-labelledby="library-title">
+      <div class="home-library-heading">
+        <div>
+          <p class="eyebrow"><span class="eyebrow-line"></span> TU ARCHIVO DE COMPETICIONES</p>
+          <h2 id="library-title">TORNEOS</h2>
         </div>
-
-        <aside class="panel teams-panel">
-          <div class="panel-heading"><div><h3>LOS QUE VAN A LA CANCHA</h3><p>Agrega equipos y su escudo.</p></div></div>
-          <form id="team-form" class="team-form">
-            <label class="field-label" for="team-name">NOMBRE DEL EQUIPO</label>
-            <input id="team-name" class="text-input" type="text" maxlength="28" placeholder="Ej. Real Madrid" autocomplete="off">
-            <label class="field-label logo-label" for="team-logo">ESCUDO <span class="optional">OPCIONAL · PNG, JPG, WEBP, GIF</span></label>
-            <label class="upload-box" for="team-logo"><span class="upload-symbol">＋</span><span id="upload-label">Subir logo del equipo</span><input id="team-logo" type="file" accept="image/png,image/jpeg,image/webp,image/gif"></label>
-            <button class="add-team-button" type="submit">AGREGAR EQUIPO <span>＋</span></button>
-          </form>
-          <div class="roster-header"><span>PLANTILLA</span><span id="team-count">0 EQUIPOS</span></div>
-          <ul class="team-list" id="team-list" aria-live="polite"></ul>
-          <p class="empty-roster" id="empty-roster">Todavía no hay equipos. El primero en llegar elige lado.</p>
-          <div class="roster-foot"><span class="roster-dot"></span> <span id="roster-guidance">Necesitas al menos 2 equipos</span></div>
-        </aside>
+        <span class="home-library-count"><span id="tournament-count">0</span> EN LISTA</span>
       </div>
-      <div class="create-row"><p>Tu torneo se guarda automáticamente en este dispositivo.</p><button class="create-button" id="create-button" type="button" disabled><span>CREAR TORNEO</span><span class="button-arrow">↗</span></button></div>
-    </section>
-
-    <section class="workspace dashboard hidden" id="dashboard-view">
-      <div class="section-heading dashboard-heading">
-        <div><p class="eyebrow"><span class="eyebrow-line"></span> EN JUEGO</p><h2 id="dashboard-title">COPA DE LOS CAMPEONES</h2><p class="dashboard-subtitle" id="dashboard-subtitle"></p></div>
-        <div class="dashboard-actions">
-          <button class="secondary-button" id="export-fixtures" type="button">↓ DESCARGAR IMAGEN</button>
-          <button class="share-button" id="share-fixtures" type="button">COMPARTIR ↗</button>
-          <button class="secondary-button" id="edit-tournament" type="button">← EDITAR TORNEO</button>
-        </div>
-      </div>
-      <div class="dashboard-stats" id="dashboard-stats"></div>
-      <div class="dashboard-content">
-        <section class="panel matches-panel"><div class="dashboard-panel-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> CALENDARIO</p><h3 id="matches-heading">PARTIDOS</h3></div><span class="match-count" id="match-count"></span></div><div id="match-list" class="match-list"></div></section>
-        <aside class="panel standings-panel"><div class="dashboard-panel-heading"><div><p class="eyebrow"><span class="eyebrow-line"></span> TABLA</p><h3 id="standings-heading">CLASIFICACIÓN</h3></div><button class="standings-share-button" id="share-standings" type="button" aria-label="Compartir tabla de clasificación">COMPARTIR ↗</button></div><div id="standings-content"></div></aside>
-      </div>
+      <label class="home-search-wrap" for="tournament-search">
+        <span class="home-search-icon" aria-hidden="true">⌕</span>
+        <input id="tournament-search" class="home-search" type="search" placeholder="Buscar torneo por nombre..." autocomplete="off">
+        <span class="home-search-hint">BUSCAR</span>
+      </label>
+      <p class="home-list-status" id="list-status" role="status" aria-live="polite">Cargando torneos…</p>
+      <div class="home-tournament-list" id="tournament-list"></div>
+      <button class="home-load-more hidden" id="load-more-tournaments" type="button">CARGAR MÁS TORNEOS</button>
     </section>
   </main>
-  <footer class="footer"><a class="brand footer-brand" href="#"><span class="brand-mark">T</span><span>TORNEOPLAY<span class="brand-period">.</span></span></a><span>HECHO PARA QUIENES VIVEN EL JUEGO.</span><span>EL PARTIDO LO JUEGAS TÚ.</span></footer>
-  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <footer class="footer"><a class="brand footer-brand" href="index.html"><span class="brand-mark">T</span><span>TORNEOPLAY<span class="brand-period">.</span></span></a><span>HECHO PARA QUIENES VIVEN EL JUEGO.</span><span>EL PARTIDO LO JUEGAS TÚ.</span></footer>
 </body>
 </html>
