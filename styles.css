@@ -139,8 +139,6 @@ input[type="date"]::-webkit-calendar-picker-indicator { filter: none; }
 .dashboard-heading h2 { max-width: 760px; overflow-wrap: anywhere; font-size: clamp(64px, 5vw, 78px); }
 .dashboard-subtitle { margin: 7px 0 0; color: #8d9589; font-size: 26px; }
 .secondary-button { color: #a7afa1; font-size: 20px; }
-.builder-home-link { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; color: var(--lime); text-decoration: none; }
-.builder-home-link > span { font-size: 24px; line-height: 1; }
 .dashboard-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
 .share-button { min-height: 56px; padding: 11px 15px; border: 1px solid var(--lime); border-radius: 12px; background: var(--lime); color: #11170a; cursor: pointer; font-size: 20px; font-weight: 800; letter-spacing: 1px; transition: filter .2s, transform .2s; }
 .share-button:hover { filter: brightness(1.12); transform: translateY(-1px); }
